@@ -18,9 +18,14 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Select Best Available Xcode
         run: |
-          sudo xcode-select -switch /Applications/Xcode.app/Contents/Developer
+          XCODE_26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_26" ]; then
+            sudo xcode-select -switch "${XCODE_26}/Contents/Developer"
+          else
+            sudo xcode-select -switch /Applications/Xcode.app/Contents/Developer
+          fi
           xcodebuild -version
 
       - name: Build Universal Melotune.app (arm64 + x86_64)

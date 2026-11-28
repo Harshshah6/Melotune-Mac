@@ -31,17 +31,26 @@ public struct GlassSurface<S: Shape>: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             content.glassEffect(resolvedGlass(), in: shape)
         } else {
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .overlay(
-                    shape.stroke(Color.white.opacity(0.14), lineWidth: 0.75)
-                )
+            fallbackSurface(content)
         }
+        #else
+        fallbackSurface(content)
+        #endif
     }
 
+    private func fallbackSurface(_ content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape.stroke(Color.white.opacity(0.14), lineWidth: 0.75)
+            )
+    }
+
+    #if compiler(>=6.2)
     @available(macOS 26.0, *)
     private func resolvedGlass() -> Glass {
         var glass: Glass = .regular
@@ -49,6 +58,7 @@ public struct GlassSurface<S: Shape>: ViewModifier {
         if interactive { glass = glass.interactive() }
         return glass
     }
+    #endif
 }
 
 /// Tactile pressable scale style for interactive buttons and cards on macOS.
@@ -152,6 +162,7 @@ public struct GlassButton<Label: View>: View {
     }
 
     public var body: some View {
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             Button(action: action) {
                 label()
@@ -165,5 +176,12 @@ public struct GlassButton<Label: View>: View {
             .buttonStyle(.borderedProminent)
             .tint(tint)
         }
+        #else
+        Button(action: action) {
+            label()
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(tint)
+        #endif
     }
 }
