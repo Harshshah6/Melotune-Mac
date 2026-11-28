@@ -46,21 +46,27 @@ final class QueueViewModel {
     }
 }
 
-/// Up Next playback queue inspector / modal for macOS.
+/// Up Next playback queue list usable both inside the right Inspector and as a standalone modal sheet.
 public struct QueueView: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(\.dismiss) private var dismiss
     @State private var model = QueueViewModel()
 
-    public init() {}
+    public var isEmbedded: Bool
+
+    public init(isEmbedded: Bool = false) {
+        self.isEmbedded = isEmbedded
+    }
 
     public var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
+            if !isEmbedded {
+                header
+                Divider()
+            }
             queueList
         }
-        .frame(minWidth: 360, minHeight: 480)
+        .frame(minWidth: isEmbedded ? 260 : 360, minHeight: isEmbedded ? 300 : 480)
         .task(id: player.queue) {
             await model.load(ids: player.queue)
         }
@@ -103,10 +109,10 @@ public struct QueueView: View {
                         player.setQueue(player.queue, startAt: index)
                     }
                     .listRowBackground(
-                        isCurrent
-                            ? Color.accentColor.opacity(0.12)
-                            : Color.clear
+                        RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous)
+                            .fill(isCurrent ? Color.accentColor.opacity(0.14) : Color.clear)
                     )
+                    .listRowSeparator(.hidden)
                 }
                 .onMove { source, destination in
                     player.moveInQueue(from: source, to: destination)
@@ -118,6 +124,7 @@ public struct QueueView: View {
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
         }
     }
 }

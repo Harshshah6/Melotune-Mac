@@ -9,7 +9,7 @@ public struct MelotunePlayerWidget: Widget {
     public var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MelotuneTimelineProvider()) { entry in
             MelotunePlayerWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(.ultraThinMaterial, for: .widget)
         }
         .configurationDisplayName("Melotune Player")
         .description("Quick playback controls with Liquid Glass design.")
@@ -25,7 +25,7 @@ public struct MelotuneCardWidget: Widget {
     public var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MelotuneTimelineProvider()) { entry in
             MelotuneCardWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(.ultraThinMaterial, for: .widget)
         }
         .configurationDisplayName("Melotune Card")
         .description("Detailed track artwork, real-time progress, and transport controls.")
@@ -41,7 +41,7 @@ public struct MelotuneVinylWidget: Widget {
     public var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MelotuneTimelineProvider()) { entry in
             MelotuneVinylWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(.ultraThinMaterial, for: .widget)
         }
         .configurationDisplayName("Melotune Vinyl")
         .description("Grooved vinyl disc visualization and desktop playback.")

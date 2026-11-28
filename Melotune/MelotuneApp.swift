@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 @main
 struct MelotuneApp: App {
@@ -16,7 +17,11 @@ struct MelotuneApp: App {
                 .environment(sleepTimer)
                 .preferredColorScheme(resolvedColorScheme)
                 .frame(minWidth: 960, minHeight: 640)
+                .onAppear {
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
         }
+        .defaultSize(width: 1180, height: 780)
         .windowToolbarStyle(.unified)
         .commands {
             AppCommands(player: player)

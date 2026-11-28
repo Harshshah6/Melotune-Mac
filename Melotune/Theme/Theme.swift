@@ -1,15 +1,21 @@
 import SwiftUI
 
 /// Pure native macOS design system.
-/// Features macOS 26 Tahoe Liquid Glass surfaces with seamless material fallbacks.
+/// Features macOS 26 Tahoe Liquid Glass surfaces, tactile animations, and adaptive materials.
 public enum Theme {
-    public static let corner: CGFloat = 12
-    public static let cornerSmall: CGFloat = 8
-    public static let cornerLarge: CGFloat = 16
+    public static let corner: CGFloat = 14
+    public static let cornerSmall: CGFloat = 9
+    public static let cornerLarge: CGFloat = 20
 
     public static var accent: Color {
         Color.accentColor
     }
+
+    /// Snappy tactile spring for buttons, hover scales, and control toggles.
+    public static let springSnappy = Animation.spring(response: 0.28, dampingFraction: 0.8)
+
+    /// Smooth gentle spring for layout shifts, hero panels, and EQ curves.
+    public static let springGentle = Animation.spring(response: 0.45, dampingFraction: 0.86)
 }
 
 /// Liquid Glass surface modifier for macOS 26+, falling back to system materials.
@@ -31,7 +37,7 @@ public struct GlassSurface<S: Shape>: ViewModifier {
             content
                 .background(.ultraThinMaterial, in: shape)
                 .overlay(
-                    shape.stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+                    shape.stroke(Color.white.opacity(0.14), lineWidth: 0.75)
                 )
         }
     }
@@ -42,6 +48,52 @@ public struct GlassSurface<S: Shape>: ViewModifier {
         if let tint { glass = glass.tint(tint) }
         if interactive { glass = glass.interactive() }
         return glass
+    }
+}
+
+/// Tactile pressable scale style for interactive buttons and cards on macOS.
+public struct TactileButtonStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.96
+
+    public init(pressedScale: CGFloat = 0.96) {
+        self.pressedScale = pressedScale
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? pressedScale : 1.0)
+            .opacity(configuration.isPressed ? 0.88 : 1.0)
+            .animation(Theme.springSnappy, value: configuration.isPressed)
+    }
+}
+
+/// Animated shimmer skeleton effect for loading placeholders.
+public struct ShimmerModifier: ViewModifier {
+    @State private var phase: CGFloat = -1
+
+    public func body(content: Content) -> some View {
+        content
+            .overlay(
+                GeometryReader { geo in
+                    LinearGradient(
+                        colors: [
+                            .clear,
+                            Color.white.opacity(0.14),
+                            .clear
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: geo.size.width * 0.7)
+                    .offset(x: phase * geo.size.width * 1.4)
+                }
+                .clipped()
+            )
+            .onAppear {
+                withAnimation(.linear(duration: 1.35).repeatForever(autoreverses: false)) {
+                    phase = 1.2
+                }
+            }
     }
 }
 
@@ -56,6 +108,10 @@ public extension View {
 
     func liquidCard(cornerRadius: CGFloat = Theme.corner) -> some View {
         self.glassSurface(in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+
+    func shimmer() -> some View {
+        modifier(ShimmerModifier())
     }
 }
 
@@ -85,10 +141,12 @@ public struct GlassPanel<Content: View>: View {
 
 /// Liquid Glass interactive button for macOS 26+.
 public struct GlassButton<Label: View>: View {
+    var tint: Color? = nil
     var action: () -> Void
     @ViewBuilder var label: () -> Label
 
-    public init(action: @escaping () -> Void, @ViewBuilder label: @escaping () -> Label) {
+    public init(tint: Color? = nil, action: @escaping () -> Void, @ViewBuilder label: @escaping () -> Label) {
+        self.tint = tint
         self.action = action
         self.label = label
     }
@@ -99,11 +157,13 @@ public struct GlassButton<Label: View>: View {
                 label()
             }
             .buttonStyle(.glass)
+            .tint(tint)
         } else {
             Button(action: action) {
                 label()
             }
             .buttonStyle(.borderedProminent)
+            .tint(tint)
         }
     }
 }

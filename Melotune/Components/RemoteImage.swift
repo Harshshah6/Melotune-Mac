@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Asynchronous artwork image loader with system placeholder.
+/// Asynchronous artwork image loader with animated shimmer placeholder.
 public struct RemoteImage: View {
     public let urlString: String?
     public var contentMode: ContentMode = .fill
@@ -15,14 +15,19 @@ public struct RemoteImage: View {
     public var body: some View {
         Group {
             if let urlString, !urlString.isEmpty, let url = URL(string: urlString) {
-                AsyncImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.2))) { phase in
+                AsyncImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.25))) { phase in
                     switch phase {
                     case .success(let image):
-                        image.resizable().aspectRatio(contentMode: contentMode)
+                        image
+                            .resizable()
+                            .aspectRatio(contentMode: contentMode)
+                            .transition(.opacity)
                     case .failure:
                         placeholder
                     case .empty:
-                        placeholder.redacted(reason: .placeholder)
+                        Rectangle()
+                            .fill(Color.primary.opacity(0.08))
+                            .shimmer()
                     @unknown default:
                         placeholder
                     }

@@ -1,19 +1,19 @@
 import SwiftUI
 
-/// Expanded Now Playing view for macOS featuring large artwork, lyrics toggle,
-/// responsive scrubbing seekbar, speed selection, and audio quality settings.
+/// Immersive Now Playing theater overlay with ambient artwork glow, breathing cover art, and live side-by-side lyrics.
 public struct NowPlayingView: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(Preferences.self) private var prefs
     @Environment(\.dismiss) private var dismiss
 
-    @State private var showLyrics = false
+    @State private var showLyrics = true
     @State private var lyrics: [LrcLine] = []
     @State private var lyricsSynced = false
     @State private var lyricsLoading = false
     @State private var showQueue = false
     @State private var showEqualizer = false
     @State private var showSleepTimer = false
+    @State private var scrubPreviewTime: Double?
 
     private let qualities = ["320kbps", "160kbps", "96kbps", "48kbps", "12kbps"]
     private let speeds: [Float] = [0.75, 1.0, 1.25, 1.5, 2.0]
@@ -21,14 +21,38 @@ public struct NowPlayingView: View {
     public init() {}
 
     public var body: some View {
-        VStack(spacing: 24) {
-            topBar
-            centerDisplay
-            controlsBlock
+        ZStack {
+            AmbientBackdrop(imageURL: player.currentTrack?.artworkURL, intensity: 0.48)
+
+            VStack(spacing: 24) {
+                topBar
+
+                HStack(spacing: 36) {
+                    leftPlayerColumn
+                        .frame(maxWidth: 420)
+
+                    if showLyrics {
+                        Divider()
+                            .opacity(0.25)
+
+                        LyricsView(
+                            lines: lyrics,
+                            synced: lyricsSynced,
+                            currentTime: player.currentTime,
+                            isLoading: lyricsLoading
+                        ) { seekTime in
+                            player.seek(to: seekTime)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding(28)
         }
-        .padding(32)
-        .frame(minWidth: 620, minHeight: 680)
-        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.cornerLarge, style: .continuous))
+        .frame(minWidth: showLyrics ? 880 : 520, minHeight: 620)
+        .animation(Theme.springGentle, value: showLyrics)
         .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showEqualizer) { EqualizerView() }
         .sheet(isPresented: $showSleepTimer) { SleepTimerView() }
@@ -40,48 +64,205 @@ public struct NowPlayingView: View {
             Button {
                 dismiss()
             } label: {
-                Image(systemName: "chevron.down")
-                    .font(.headline)
+                Label("Close", systemImage: "chevron.down")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .glassSurface(in: Capsule(), interactive: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactileButtonStyle())
+            .keyboardShortcut(.cancelAction)
 
             Spacer()
 
-            Text(showLyrics ? "Lyrics" : "Now Playing")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
-            Menu {
-                Picker("Track Quality", selection: qualityBinding) {
-                    ForEach(qualities, id: \.self) { Text($0).tag($0) }
-                }
-
-                Picker("Playback Speed", selection: speedBinding) {
-                    ForEach(speeds, id: \.self) { speed in
-                        Text(String(format: "%.2fx", speed)).tag(speed)
+            HStack(spacing: 10) {
+                Button {
+                    withAnimation(Theme.springGentle) {
+                        showLyrics.toggle()
                     }
-                }
-
-                Divider()
-
-                Button {
-                    showEqualizer = true
                 } label: {
-                    Label("Equalizer", systemImage: "slider.vertical.3")
+                    Label("Lyrics", systemImage: showLyrics ? "quote.bubble.fill" : "quote.bubble")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(showLyrics ? Color.accentColor : .primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .glassSurface(in: Capsule(), interactive: true)
                 }
+                .buttonStyle(TactileButtonStyle())
 
-                Button {
-                    showSleepTimer = true
+                Menu {
+                    Picker("Track Quality", selection: qualityBinding) {
+                        ForEach(qualities, id: \.self) { Text($0).tag($0) }
+                    }
+
+                    Picker("Playback Speed", selection: speedBinding) {
+                        ForEach(speeds, id: \.self) { speed in
+                            Text(String(format: "%.2fx", speed)).tag(speed)
+                        }
+                    }
+
+                    Divider()
+
+                    Button {
+                        showQueue = true
+                    } label: {
+                        Label("Play Queue", systemImage: "list.bullet")
+                    }
+
+                    Button {
+                        showEqualizer = true
+                    } label: {
+                        Label("Equalizer", systemImage: "slider.vertical.3")
+                    }
+
+                    Button {
+                        showSleepTimer = true
+                    } label: {
+                        Label("Sleep Timer", systemImage: "moon.zzz")
+                    }
                 } label: {
-                    Label("Sleep Timer", systemImage: "moon.zzz")
+                    Image(systemName: "ellipsis")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 32, height: 32)
+                        .glassSurface(in: Circle(), interactive: true)
                 }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.title3)
+                .menuStyle(.borderlessButton)
             }
-            .buttonStyle(.plain)
+        }
+    }
+
+    private var leftPlayerColumn: some View {
+        VStack(spacing: 22) {
+            Spacer(minLength: 0)
+
+            if let track = player.currentTrack {
+                RemoteImage(urlString: track.artworkURL, cornerRadius: Theme.cornerLarge)
+                    .frame(width: 300, height: 300)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.cornerLarge, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                    )
+                    .shadow(
+                        color: .black.opacity(player.isPlaying ? 0.42 : 0.2),
+                        radius: player.isPlaying ? 30 : 14,
+                        y: player.isPlaying ? 16 : 6
+                    )
+                    .scaleEffect(player.isPlaying ? 1.0 : 0.94)
+                    .animation(Theme.springGentle, value: player.isPlaying)
+                    .id(track.id)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            } else {
+                RoundedRectangle(cornerRadius: Theme.cornerLarge, style: .continuous)
+                    .fill(.quaternary)
+                    .frame(width: 300, height: 300)
+            }
+
+            if let track = player.currentTrack {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(track.displayName)
+                            .font(.title2.weight(.bold))
+                            .lineLimit(1)
+                        Text(track.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? "")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        withAnimation(Theme.springSnappy) {
+                            toggleLike(for: track)
+                        }
+                    } label: {
+                        Image(systemName: isLiked(track) ? "heart.fill" : "heart")
+                            .font(.title2)
+                            .foregroundStyle(isLiked(track) ? Color.accentColor : .secondary)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .buttonStyle(TactileButtonStyle(pressedScale: 0.85))
+                }
+            }
+
+            VStack(spacing: 6) {
+                ScrubberView(
+                    currentTime: player.currentTime,
+                    duration: player.duration,
+                    onScrub: { scrubPreviewTime = $0 },
+                    onSeek: { player.seek(to: $0) }
+                )
+
+                HStack {
+                    Text(formatTime(scrubPreviewTime ?? player.currentTime))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(scrubPreviewTime != nil ? Color.accentColor : .secondary)
+                    Spacer()
+                    Text(formatTime(player.duration))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            HStack(spacing: 28) {
+                Button {
+                    withAnimation(Theme.springSnappy) { player.toggleShuffle() }
+                } label: {
+                    Image(systemName: "shuffle")
+                        .font(.title3)
+                        .foregroundStyle(player.isShuffleEnabled ? Color.accentColor : .secondary)
+                }
+                .buttonStyle(TactileButtonStyle())
+
+                Button { player.previous() } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.title2)
+                }
+                .buttonStyle(TactileButtonStyle())
+
+                Button {
+                    withAnimation(Theme.springSnappy) { player.togglePlayPause() }
+                } label: {
+                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 56))
+                        .foregroundStyle(Color.accentColor)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(TactileButtonStyle(pressedScale: 0.9))
+
+                Button { player.next() } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.title2)
+                }
+                .buttonStyle(TactileButtonStyle())
+
+                Button {
+                    withAnimation(Theme.springSnappy) { player.cycleRepeat() }
+                } label: {
+                    Image(systemName: repeatIcon)
+                        .font(.title3)
+                        .foregroundStyle(player.repeatMode != .off ? Color.accentColor : .secondary)
+                }
+                .buttonStyle(TactileButtonStyle())
+            }
+
+            HStack(spacing: 10) {
+                Image(systemName: "speaker.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ScrubberView(
+                    currentTime: Double(player.volume),
+                    duration: 1.0
+                ) { newVol in
+                    player.volume = Float(newVol)
+                }
+                Image(systemName: "speaker.wave.3.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 240)
+
+            Spacer(minLength: 0)
         }
     }
 
@@ -100,174 +281,6 @@ public struct NowPlayingView: View {
             get: { player.playbackSpeed },
             set: { player.playbackSpeed = $0 }
         )
-    }
-
-    @ViewBuilder
-    private var centerDisplay: some View {
-        if showLyrics {
-            LyricsView(
-                lines: lyrics,
-                synced: lyricsSynced,
-                currentTime: player.currentTime,
-                isLoading: lyricsLoading
-            ) { seekTime in
-                player.seek(to: seekTime)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            VStack(spacing: 20) {
-                Spacer()
-
-                if let track = player.currentTrack {
-                    RemoteImage(urlString: track.artworkURL, cornerRadius: 20)
-                        .frame(width: 320, height: 320)
-                        .shadow(color: .black.opacity(0.3), radius: 24, y: 12)
-                } else {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(.quaternary)
-                        .frame(width: 320, height: 320)
-                }
-
-                Spacer()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private var controlsBlock: some View {
-        VStack(spacing: 16) {
-            if let track = player.currentTrack {
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(track.displayName)
-                            .font(.title2.weight(.bold))
-                            .lineLimit(1)
-                        Text(track.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? "")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer()
-
-                    Button {
-                        toggleLike(for: track)
-                    } label: {
-                        Image(systemName: isLiked(track) ? "heart.fill" : "heart")
-                            .font(.title2)
-                            .foregroundStyle(isLiked(track) ? Color.accentColor : .secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-            // Scrubber
-            VStack(spacing: 6) {
-                ScrubberView(
-                    currentTime: player.currentTime,
-                    duration: player.duration
-                ) { targetTime in
-                    player.seek(to: targetTime)
-                }
-
-                HStack {
-                    Text(formatTime(player.currentTime))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(formatTime(player.duration))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            // Transport buttons
-            HStack(spacing: 32) {
-                Button {
-                    player.toggleShuffle()
-                } label: {
-                    Image(systemName: "shuffle")
-                        .font(.title3)
-                        .foregroundStyle(player.isShuffleEnabled ? Color.accentColor : .secondary)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    player.previous()
-                } label: {
-                    Image(systemName: "backward.fill")
-                        .font(.title2)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    player.togglePlayPause()
-                } label: {
-                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 52))
-                        .foregroundStyle(Color.accentColor)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    player.next()
-                } label: {
-                    Image(systemName: "forward.fill")
-                        .font(.title2)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    player.cycleRepeat()
-                } label: {
-                    Image(systemName: repeatIcon)
-                        .font(.title3)
-                        .foregroundStyle(player.repeatMode != .off ? Color.accentColor : .secondary)
-                }
-                .buttonStyle(.plain)
-            }
-
-            // Bottom toolbar toggles
-            HStack(spacing: 24) {
-                Button {
-                    withAnimation { showLyrics.toggle() }
-                } label: {
-                    Label("Lyrics", systemImage: "quote.bubble")
-                        .foregroundStyle(showLyrics ? Color.accentColor : .secondary)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    showQueue = true
-                } label: {
-                    Label("Queue", systemImage: "list.bullet")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    showEqualizer = true
-                } label: {
-                    Label("EQ", systemImage: "slider.vertical.3")
-                        .foregroundStyle(EqualizerEngine.shared.isEnabled ? Color.accentColor : .secondary)
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                HStack(spacing: 8) {
-                    Image(systemName: "speaker.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Slider(value: Bindable(player).volume, in: 0...1)
-                        .frame(width: 100)
-                    Image(systemName: "speaker.wave.3.fill")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.top, 8)
-        }
     }
 
     private var repeatIcon: String {

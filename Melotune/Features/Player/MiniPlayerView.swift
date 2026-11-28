@@ -1,63 +1,71 @@
 import SwiftUI
 
-/// Persistent macOS bottom player dock floating on Liquid Glass.
-/// Features a responsive scrubbable progress bar, transport controls, and aux popups.
+/// Responsive, floating Liquid Glass macOS player dock.
+/// Automatically balances layout from compact (960px) to ultrawide windows and drives the right inspector.
 public struct MiniPlayerView: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(Preferences.self) private var prefs
 
+    @Binding public var inspectorTab: InspectorTab?
+
     @State private var showNowPlaying = false
-    @State private var showQueue = false
-    @State private var showLyrics = false
     @State private var showEqualizer = false
     @State private var showSleepTimer = false
+    @State private var scrubPreviewTime: Double?
 
-    public init() {}
+    public init(inspectorTab: Binding<InspectorTab?> = .constant(nil)) {
+        _inspectorTab = inspectorTab
+    }
 
     public var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 14) {
             // Left: Track Info & Artwork
             leftBlock
-
-            Spacer(minLength: 16)
+                .frame(minWidth: 160, idealWidth: 230, maxWidth: 260, alignment: .leading)
 
             // Center: Playback Controls & Scrubber
             centerBlock
+                .frame(maxWidth: .infinity)
 
-            Spacer(minLength: 16)
-
-            // Right: Aux Controls (Lyrics, Queue, EQ, Sleep Timer, Volume, Fullscreen)
+            // Right: Aux Controls
             rightBlock
+                .layoutPriority(1)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
         .glassSurface(in: RoundedRectangle(cornerRadius: Theme.cornerLarge, style: .continuous), interactive: true)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 14)
+        .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+        .padding(.horizontal, 18)
+        .padding(.bottom, 12)
         .sheet(isPresented: $showNowPlaying) { NowPlayingView() }
-        .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showEqualizer) { EqualizerView() }
         .sheet(isPresented: $showSleepTimer) { SleepTimerView() }
-        .sheet(isPresented: $showLyrics) { LyricsModalView() }
     }
 
     // MARK: - Left Block
 
     private var leftBlock: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             if let track = player.currentTrack {
                 Button {
                     showNowPlaying = true
                 } label: {
                     RemoteImage(urlString: track.artworkURL, cornerRadius: Theme.cornerSmall)
-                        .frame(width: 48, height: 48)
-                        .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
+                        .frame(width: 46, height: 46)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                        )
+                        .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+                        .id(track.artworkURL ?? track.id)
+                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactileButtonStyle(pressedScale: 0.94))
+                .help("Expand Now Playing")
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(track.displayName)
-                        .font(.headline)
+                        .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
 
                     Text(track.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? "Melotune")
@@ -65,36 +73,38 @@ public struct MiniPlayerView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                .frame(maxWidth: 220, alignment: .leading)
+                .frame(minWidth: 60, alignment: .leading)
+                .animation(Theme.springSnappy, value: track.id)
 
                 Button {
-                    toggleLike(for: track)
+                    withAnimation(Theme.springSnappy) {
+                        toggleLike(for: track)
+                    }
                 } label: {
                     Image(systemName: isLiked(track) ? "heart.fill" : "heart")
-                        .font(.title3)
+                        .font(.body)
                         .foregroundStyle(isLiked(track) ? Color.accentColor : .secondary)
+                        .contentTransition(.symbolEffect(.replace))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactileButtonStyle(pressedScale: 0.85))
                 .help(isLiked(track) ? "Remove from Liked" : "Add to Liked")
             } else {
                 RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous)
                     .fill(Color.primary.opacity(0.08))
-                    .frame(width: 48, height: 48)
+                    .frame(width: 46, height: 46)
                     .overlay(
                         Image(systemName: "music.note")
-                            .font(.title3)
+                            .font(.body)
                             .foregroundStyle(.secondary)
                     )
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Ready to Play")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text("Choose a song or album to begin")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Select a track")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: 220, alignment: .leading)
             }
         }
     }
@@ -102,17 +112,18 @@ public struct MiniPlayerView: View {
     // MARK: - Center Block
 
     private var centerBlock: some View {
-        VStack(spacing: 6) {
-            // Transport buttons
-            HStack(spacing: 22) {
+        VStack(spacing: 4) {
+            HStack(spacing: 18) {
                 Button {
-                    player.toggleShuffle()
+                    withAnimation(Theme.springSnappy) {
+                        player.toggleShuffle()
+                    }
                 } label: {
                     Image(systemName: "shuffle")
-                        .font(.body)
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(player.isShuffleEnabled ? Color.accentColor : .secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactileButtonStyle(pressedScale: 0.88))
                 .disabled(player.currentTrack == nil)
                 .help("Shuffle")
 
@@ -122,18 +133,29 @@ public struct MiniPlayerView: View {
                     Image(systemName: "backward.fill")
                         .font(.body)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactileButtonStyle(pressedScale: 0.88))
                 .disabled(player.currentTrack == nil)
                 .help("Previous")
 
                 Button {
-                    player.togglePlayPause()
+                    withAnimation(Theme.springSnappy) {
+                        player.togglePlayPause()
+                    }
                 } label: {
-                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 34))
-                        .foregroundStyle(Color.accentColor)
+                    ZStack {
+                        if player.isBuffering {
+                            ProgressView()
+                                .controlSize(.small)
+                                .frame(width: 32, height: 32)
+                        } else {
+                            Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                .font(.system(size: 32))
+                                .foregroundStyle(Color.accentColor)
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactileButtonStyle(pressedScale: 0.9))
                 .disabled(player.currentTrack == nil)
                 .help(player.isPlaying ? "Pause" : "Play")
 
@@ -143,70 +165,73 @@ public struct MiniPlayerView: View {
                     Image(systemName: "forward.fill")
                         .font(.body)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactileButtonStyle(pressedScale: 0.88))
                 .disabled(player.currentTrack == nil)
                 .help("Next")
 
                 Button {
-                    player.cycleRepeat()
+                    withAnimation(Theme.springSnappy) {
+                        player.cycleRepeat()
+                    }
                 } label: {
                     Image(systemName: repeatIcon)
-                        .font(.body)
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(player.repeatMode != .off ? Color.accentColor : .secondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactileButtonStyle(pressedScale: 0.88))
                 .disabled(player.currentTrack == nil)
                 .help("Repeat Mode")
             }
 
-            // Seekbar with timestamps
-            HStack(spacing: 10) {
-                Text(formatTime(player.currentTime))
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 36, alignment: .trailing)
+            HStack(spacing: 8) {
+                Text(formatTime(scrubPreviewTime ?? player.currentTime))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(scrubPreviewTime != nil ? Color.accentColor : .secondary)
+                    .frame(width: 34, alignment: .trailing)
 
                 ScrubberView(
                     currentTime: player.currentTime,
-                    duration: player.duration
-                ) { targetTime in
-                    player.seek(to: targetTime)
-                }
-                .frame(maxWidth: 380)
+                    duration: player.duration,
+                    onScrub: { scrubPreviewTime = $0 },
+                    onSeek: { player.seek(to: $0) }
+                )
+                .frame(minWidth: 140, maxWidth: 340)
 
                 Text(formatTime(player.duration))
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
-                    .frame(width: 36, alignment: .leading)
+                    .frame(width: 34, alignment: .leading)
             }
         }
-        .frame(maxWidth: 480)
     }
 
     // MARK: - Right Block
 
     private var rightBlock: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 11) {
             Button {
-                showLyrics = true
+                withAnimation(Theme.springSnappy) {
+                    inspectorTab = (inspectorTab == .lyrics) ? nil : .lyrics
+                }
             } label: {
-                Image(systemName: "quote.bubble")
+                Image(systemName: inspectorTab == .lyrics ? "quote.bubble.fill" : "quote.bubble")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(inspectorTab == .lyrics ? Color.accentColor : .secondary)
             }
-            .buttonStyle(.plain)
-            .disabled(player.currentTrack == nil)
-            .help("Lyrics")
+            .buttonStyle(TactileButtonStyle(pressedScale: 0.9))
+            .help("Toggle Lyrics Inspector")
 
             Button {
-                showQueue = true
+                withAnimation(Theme.springSnappy) {
+                    inspectorTab = (inspectorTab == .queue) ? nil : .queue
+                }
             } label: {
                 Image(systemName: "list.bullet")
                     .font(.body)
-                    .foregroundStyle(player.queue.isEmpty ? .secondary : Color.primary)
+                    .foregroundStyle(inspectorTab == .queue ? Color.accentColor : .secondary)
             }
-            .buttonStyle(.plain)
-            .help("Up Next Queue")
+            .buttonStyle(TactileButtonStyle(pressedScale: 0.9))
+            .help("Toggle Queue Inspector")
 
             Button {
                 showEqualizer = true
@@ -215,7 +240,7 @@ public struct MiniPlayerView: View {
                     .font(.body)
                     .foregroundStyle(EqualizerEngine.shared.isEnabled ? Color.accentColor : .secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactileButtonStyle(pressedScale: 0.9))
             .help("10-Band Equalizer")
 
             Button {
@@ -225,31 +250,38 @@ public struct MiniPlayerView: View {
                     .font(.body)
                     .foregroundStyle(SleepTimerManager.shared.isActive ? Color.accentColor : .secondary)
             }
-            .buttonStyle(.plain)
-            .help(SleepTimerManager.shared.isActive ? "Timer Active: \(SleepTimerManager.shared.formattedRemainingTime)" : "Sleep Timer")
+            .buttonStyle(TactileButtonStyle(pressedScale: 0.9))
+            .help(SleepTimerManager.shared.isActive ? "Timer: \(SleepTimerManager.shared.formattedRemainingTime)" : "Sleep Timer")
 
-            // Volume Control
-            HStack(spacing: 6) {
-                Image(systemName: "speaker.fill")
+            HStack(spacing: 5) {
+                Image(systemName: player.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                Slider(value: Bindable(player).volume, in: 0...1)
-                    .frame(width: 80)
-                Image(systemName: "speaker.wave.2.fill")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .onTapGesture {
+                        withAnimation(Theme.springSnappy) {
+                            player.volume = player.volume > 0 ? 0 : 0.8
+                        }
+                    }
+
+                ScrubberView(
+                    currentTime: Double(player.volume),
+                    duration: 1.0
+                ) { newVol in
+                    player.volume = Float(newVol)
+                }
+                .frame(width: 68)
             }
 
             Button {
                 showNowPlaying = true
             } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.body)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TactileButtonStyle(pressedScale: 0.9))
             .disabled(player.currentTrack == nil)
-            .help("Expand Now Playing")
+            .help("Expand Now Playing Theater")
         }
     }
 
@@ -280,50 +312,5 @@ public struct MiniPlayerView: View {
         let mins = Int(seconds) / 60
         let secs = Int(seconds) % 60
         return String(format: "%d:%02d", mins, secs)
-    }
-}
-
-
-/// Standalone Lyrics sheet when summoned from mini player dock.
-struct LyricsModalView: View {
-    @Environment(AudioPlayer.self) private var player
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var lyrics: [LrcLine] = []
-    @State private var lyricsSynced = false
-    @State private var lyricsLoading = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Label("Lyrics", systemImage: "quote.bubble.fill")
-                    .font(.headline)
-                Spacer()
-                Button("Done") { dismiss() }
-                    .buttonStyle(.bordered)
-            }
-            .padding(16)
-
-            Divider()
-
-            LyricsView(
-                lines: lyrics,
-                synced: lyricsSynced,
-                currentTime: player.currentTime,
-                isLoading: lyricsLoading
-            ) { seekTime in
-                player.seek(to: seekTime)
-            }
-        }
-        .frame(minWidth: 460, minHeight: 520)
-        .task(id: player.currentTrack?.id) {
-            guard let track = player.currentTrack else { return }
-            lyricsLoading = true
-            defer { lyricsLoading = false }
-            if let res = await LyricsService.lyrics(for: track) {
-                lyrics = res.lines
-                lyricsSynced = res.synced
-            }
-        }
     }
 }

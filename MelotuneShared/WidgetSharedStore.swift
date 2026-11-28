@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 public struct WidgetSnapshot: Codable, Sendable {
     public var trackId: String?
@@ -54,25 +57,42 @@ public enum WidgetSharedStore {
         UserDefaults(suiteName: appGroupIdentifier) ?? UserDefaults.standard
     }
 
-    public static func saveSnapshot(_ snapshot: WidgetSnapshot) {
-        if let data = try? JSONEncoder().encode(snapshot) {
-            userDefaults.set(data, forKey: snapshotKey)
-        }
-    }
-
-    public static func loadSnapshot() -> WidgetSnapshot {
-        guard let data = userDefaults.data(forKey: snapshotKey),
-              let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else {
-            return WidgetSnapshot()
-        }
-        return snapshot
-    }
-
     public static var sharedContainerURL: URL {
         if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
             return container
         }
-        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("MelotuneShared")
+        let groupDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Group Containers/\(appGroupIdentifier)", isDirectory: true)
+        return groupDir
+    }
+
+    private static var snapshotFileURL: URL {
+        sharedContainerURL.appendingPathComponent("snapshot.json")
+    }
+
+    public static func saveSnapshot(_ snapshot: WidgetSnapshot, reloadWidgets: Bool = true) {
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        userDefaults.set(data, forKey: snapshotKey)
+        let dir = sharedContainerURL
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? data.write(to: snapshotFileURL, options: .atomic)
+        if reloadWidgets {
+            #if canImport(WidgetKit)
+            WidgetCenter.shared.reloadAllTimelines()
+            #endif
+        }
+    }
+
+    public static func loadSnapshot() -> WidgetSnapshot {
+        if let fileData = try? Data(contentsOf: snapshotFileURL),
+           let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: fileData) {
+            return snapshot
+        }
+        if let data = userDefaults.data(forKey: snapshotKey),
+           let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) {
+            return snapshot
+        }
+        return WidgetSnapshot()
     }
 
     public static func saveArtworkData(_ data: Data, filename: String = "now_playing_art.jpg") {
@@ -80,6 +100,9 @@ public enum WidgetSharedStore {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let fileURL = dir.appendingPathComponent(filename)
         try? data.write(to: fileURL, options: .atomic)
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
 
     public static func artworkURL(filename: String = "now_playing_art.jpg") -> URL? {

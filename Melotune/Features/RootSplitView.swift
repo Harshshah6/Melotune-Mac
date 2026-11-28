@@ -7,18 +7,23 @@ public enum SidebarSection: Hashable {
     case likedSongs
     case recentlyPlayed
     case playlist(id: String, name: String)
-    case equalizer
-    case sleepTimer
     case settings
     case about
 }
 
-/// Primary macOS split navigation view with Liquid Glass sidebar and floating player dock.
+public enum InspectorTab: String, CaseIterable, Identifiable {
+    case lyrics = "Lyrics"
+    case queue = "Up Next"
+    public var id: String { rawValue }
+}
+
+/// Primary macOS split navigation view with Liquid Glass sidebar, ambient backdrop, sliding right inspector, and floating dock.
 public struct RootSplitView: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(Preferences.self) private var prefs
 
     @State private var selection: SidebarSection? = .home
+    @State private var inspectorTab: InspectorTab? = nil
     @State private var showEqualizerSheet = false
     @State private var showSleepTimerSheet = false
     @State private var showNewPlaylistAlert = false
@@ -26,20 +31,35 @@ public struct RootSplitView: View {
 
     public init() {}
 
+    private var isInspectorPresented: Binding<Bool> {
+        Binding(
+            get: { inspectorTab != nil },
+            set: { if !$0 { inspectorTab = nil } }
+        )
+    }
+
     public var body: some View {
         NavigationSplitView {
             sidebarContent
-                .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 300)
+                .navigationSplitViewColumnWidth(min: 210, ideal: 238, max: 290)
         } detail: {
-            NavigationStack {
-                detailContent
-                    .navigationDestination(for: DetailTarget.self) { target in
-                        DetailView(target: target)
-                    }
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        MiniPlayerView()
-                    }
+            ZStack {
+                AmbientBackdrop(imageURL: player.currentTrack?.artworkURL, intensity: 0.24)
+
+                NavigationStack {
+                    detailContent
+                        .navigationDestination(for: DetailTarget.self) { target in
+                            DetailView(target: target)
+                        }
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            MiniPlayerView(inspectorTab: $inspectorTab)
+                        }
+                }
             }
+        }
+        .inspector(isPresented: isInspectorPresented) {
+            inspectorContent
+                .inspectorColumnWidth(min: 290, ideal: 330, max: 420)
         }
         .sheet(isPresented: $showEqualizerSheet) { EqualizerView() }
         .sheet(isPresented: $showSleepTimerSheet) { SleepTimerView() }
@@ -55,6 +75,51 @@ public struct RootSplitView: View {
             }
             Button("Cancel", role: .cancel) {
                 newPlaylistName = ""
+            }
+        }
+        .background {
+            Button("") { selection = .search }
+                .keyboardShortcut("f", modifiers: .command)
+                .hidden()
+        }
+    }
+
+    // MARK: - Right Inspector (Lyrics & Up Next)
+
+    @ViewBuilder
+    private var inspectorContent: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Picker("", selection: Binding(
+                    get: { inspectorTab ?? .lyrics },
+                    set: { inspectorTab = $0 }
+                )) {
+                    ForEach(InspectorTab.allCases) { tab in
+                        Text(tab.rawValue).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Button {
+                    withAnimation(Theme.springSnappy) {
+                        inspectorTab = nil
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(14)
+
+            Divider()
+
+            if inspectorTab == .queue {
+                QueueView(isEmbedded: true)
+            } else {
+                InspectorLyricsPane()
             }
         }
     }
@@ -145,12 +210,7 @@ public struct RootSplitView: View {
                     showSleepTimerSheet = true
                 } label: {
                     HStack {
-                        Label(
-                            SleepTimerManager.shared.isActive
-                                ? "Sleep Timer"
-                                : "Sleep Timer",
-                            systemImage: SleepTimerManager.shared.isActive ? "moon.zzz.fill" : "moon.zzz"
-                        )
+                        Label("Sleep Timer", systemImage: SleepTimerManager.shared.isActive ? "moon.zzz.fill" : "moon.zzz")
                         Spacer()
                         if SleepTimerManager.shared.isActive {
                             Text(SleepTimerManager.shared.formattedRemainingTime)
@@ -191,14 +251,52 @@ public struct RootSplitView: View {
             RecentlyPlayedListView()
         case .playlist(let id, let name):
             DetailView(target: .playlist(id: id, title: name))
-        case .equalizer:
-            EqualizerView()
-        case .sleepTimer:
-            SleepTimerView()
         case .settings:
             SettingsView()
         case .about:
             AboutView()
+        }
+    }
+}
+
+/// Embedded Lyrics pane for the right inspector panel.
+private struct InspectorLyricsPane: View {
+    @Environment(AudioPlayer.self) private var player
+    @State private var lyrics: [LrcLine] = []
+    @State private var lyricsSynced = false
+    @State private var isLoading = false
+
+    var body: some View {
+        Group {
+            if player.currentTrack == nil {
+                ContentUnavailableView("No Track Playing", systemImage: "quote.bubble", description: Text("Play a track to see synchronized lyrics."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                LyricsView(
+                    lines: lyrics,
+                    synced: lyricsSynced,
+                    currentTime: player.currentTime,
+                    isLoading: isLoading
+                ) { seekTime in
+                    player.seek(to: seekTime)
+                }
+            }
+        }
+        .task(id: player.currentTrack?.id) {
+            guard let track = player.currentTrack else {
+                lyrics = []
+                lyricsSynced = false
+                return
+            }
+            isLoading = true
+            defer { isLoading = false }
+            if let res = await LyricsService.lyrics(for: track) {
+                lyrics = res.lines
+                lyricsSynced = res.synced
+            } else {
+                lyrics = []
+                lyricsSynced = false
+            }
         }
     }
 }
@@ -229,6 +327,10 @@ struct LikedSongsListView: View {
                         .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
 
                     VStack(alignment: .leading, spacing: 8) {
+                        Text("COLLECTION")
+                            .font(.caption.weight(.bold))
+                            .tracking(1.4)
+                            .foregroundStyle(Color.accentColor)
                         Text("Liked Songs")
                             .font(.system(size: 32, weight: .bold))
                         Text("\(prefs.likedSongs.count) songs")
@@ -237,13 +339,17 @@ struct LikedSongsListView: View {
 
                         if !prefs.likedSongs.isEmpty {
                             HStack(spacing: 12) {
-                                GlassButton {
+                                Button {
                                     player.setQueue(prefs.likedSongs.map { $0.id }, startAt: 0)
                                 } label: {
                                     Label("Play All", systemImage: "play.fill")
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 4)
+                                        .font(.headline)
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 18)
+                                        .padding(.vertical, 8)
+                                        .background(Color.accentColor, in: Capsule())
                                 }
+                                .buttonStyle(TactileButtonStyle())
 
                                 GlassButton {
                                     player.isShuffleEnabled = true
@@ -259,8 +365,8 @@ struct LikedSongsListView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 16)
+                .padding(.horizontal, 28)
+                .padding(.top, 20)
 
                 if prefs.likedSongs.isEmpty {
                     ContentUnavailableView("No Liked Songs", systemImage: "heart", description: Text("Heart songs to add them to your collection."))
@@ -276,12 +382,12 @@ struct LikedSongsListView: View {
                             ) {
                                 player.setQueue(prefs.likedSongs.map { $0.id }, startAt: index)
                             }
-                            .padding(.horizontal, 24)
+                            .padding(.horizontal, 20)
                         }
                     }
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, 28)
         }
         .navigationTitle("Liked Songs")
     }
@@ -313,6 +419,10 @@ struct RecentlyPlayedListView: View {
                         .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
 
                     VStack(alignment: .leading, spacing: 8) {
+                        Text("HISTORY")
+                            .font(.caption.weight(.bold))
+                            .tracking(1.4)
+                            .foregroundStyle(Color.accentColor)
                         Text("Recently Played")
                             .font(.system(size: 32, weight: .bold))
                         Text("\(prefs.recentlyPlayed.count) songs")
@@ -321,20 +431,24 @@ struct RecentlyPlayedListView: View {
 
                         if !prefs.recentlyPlayed.isEmpty {
                             HStack(spacing: 12) {
-                                GlassButton {
+                                Button {
                                     player.setQueue(prefs.recentlyPlayed.map { $0.id }, startAt: 0)
                                 } label: {
                                     Label("Play All", systemImage: "play.fill")
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 4)
+                                        .font(.headline)
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 18)
+                                        .padding(.vertical, 8)
+                                        .background(Color.accentColor, in: Capsule())
                                 }
+                                .buttonStyle(TactileButtonStyle())
                             }
                             .padding(.top, 4)
                         }
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 16)
+                .padding(.horizontal, 28)
+                .padding(.top, 20)
 
                 if prefs.recentlyPlayed.isEmpty {
                     ContentUnavailableView("No Recent Tracks", systemImage: "clock", description: Text("Songs you play will appear here."))
@@ -350,12 +464,12 @@ struct RecentlyPlayedListView: View {
                             ) {
                                 player.setQueue(prefs.recentlyPlayed.map { $0.id }, startAt: index)
                             }
-                            .padding(.horizontal, 24)
+                            .padding(.horizontal, 20)
                         }
                     }
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, 28)
         }
         .navigationTitle("Recently Played")
     }
