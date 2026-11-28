@@ -1,0 +1,362 @@
+import SwiftUI
+
+public enum SidebarSection: Hashable {
+    case home
+    case search
+    case library
+    case likedSongs
+    case recentlyPlayed
+    case playlist(id: String, name: String)
+    case equalizer
+    case sleepTimer
+    case settings
+    case about
+}
+
+/// Primary macOS split navigation view with Liquid Glass sidebar and floating player dock.
+public struct RootSplitView: View {
+    @Environment(AudioPlayer.self) private var player
+    @Environment(Preferences.self) private var prefs
+
+    @State private var selection: SidebarSection? = .home
+    @State private var showEqualizerSheet = false
+    @State private var showSleepTimerSheet = false
+    @State private var showNewPlaylistAlert = false
+    @State private var newPlaylistName = ""
+
+    public init() {}
+
+    public var body: some View {
+        NavigationSplitView {
+            sidebarContent
+                .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 300)
+        } detail: {
+            NavigationStack {
+                detailContent
+                    .navigationDestination(for: DetailTarget.self) { target in
+                        DetailView(target: target)
+                    }
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        MiniPlayerView()
+                    }
+            }
+        }
+        .sheet(isPresented: $showEqualizerSheet) { EqualizerView() }
+        .sheet(isPresented: $showSleepTimerSheet) { SleepTimerView() }
+        .alert("New Playlist", isPresented: $showNewPlaylistAlert) {
+            TextField("Playlist Name", text: $newPlaylistName)
+            Button("Create") {
+                let trimmed = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    let created = prefs.createPlaylist(name: trimmed)
+                    selection = .playlist(id: created.id, name: created.name)
+                    newPlaylistName = ""
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                newPlaylistName = ""
+            }
+        }
+    }
+
+    // MARK: - Sidebar
+
+    private var sidebarContent: some View {
+        List(selection: $selection) {
+            Section("Discover") {
+                NavigationLink(value: SidebarSection.home) {
+                    Label("Home", systemImage: "house.fill")
+                }
+                NavigationLink(value: SidebarSection.search) {
+                    Label("Search", systemImage: "magnifyingglass")
+                }
+            }
+
+            Section {
+                NavigationLink(value: SidebarSection.library) {
+                    HStack {
+                        Label("All Playlists", systemImage: "music.note.list")
+                        Spacer()
+                        if !prefs.savedLibraries.isEmpty {
+                            Text("\(prefs.savedLibraries.count)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                NavigationLink(value: SidebarSection.likedSongs) {
+                    HStack {
+                        Label("Liked Songs", systemImage: "heart.fill")
+                            .foregroundStyle(selection == .likedSongs ? Color.accentColor : .primary)
+                        Spacer()
+                        if !prefs.likedSongs.isEmpty {
+                            Text("\(prefs.likedSongs.count)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                NavigationLink(value: SidebarSection.recentlyPlayed) {
+                    Label("Recently Played", systemImage: "clock.arrow.circlepath")
+                }
+
+                if !prefs.savedLibraries.isEmpty {
+                    ForEach(prefs.savedLibraries) { lib in
+                        NavigationLink(value: SidebarSection.playlist(id: lib.id, name: lib.name)) {
+                            Label(lib.name, systemImage: lib.isAlbum ? "square.stack" : "music.note")
+                        }
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("Library")
+                    Spacer()
+                    Button {
+                        showNewPlaylistAlert = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Create New Playlist")
+                }
+            }
+
+            Section("Sound & Tools") {
+                Button {
+                    showEqualizerSheet = true
+                } label: {
+                    HStack {
+                        Label("Equalizer", systemImage: "slider.vertical.3")
+                        Spacer()
+                        if EqualizerEngine.shared.isEnabled {
+                            Circle()
+                                .fill(Color.accentColor)
+                                .frame(width: 6, height: 6)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    showSleepTimerSheet = true
+                } label: {
+                    HStack {
+                        Label(
+                            SleepTimerManager.shared.isActive
+                                ? "Sleep Timer"
+                                : "Sleep Timer",
+                            systemImage: SleepTimerManager.shared.isActive ? "moon.zzz.fill" : "moon.zzz"
+                        )
+                        Spacer()
+                        if SleepTimerManager.shared.isActive {
+                            Text(SleepTimerManager.shared.formattedRemainingTime)
+                                .font(.caption2.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            Section("App") {
+                NavigationLink(value: SidebarSection.settings) {
+                    Label("Settings", systemImage: "gearshape.fill")
+                }
+                NavigationLink(value: SidebarSection.about) {
+                    Label("About", systemImage: "info.circle")
+                }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
+    // MARK: - Detail Route
+
+    @ViewBuilder
+    private var detailContent: some View {
+        switch selection {
+        case .home, .none:
+            HomeView()
+        case .search:
+            SearchView()
+        case .library:
+            LibraryView()
+        case .likedSongs:
+            LikedSongsListView()
+        case .recentlyPlayed:
+            RecentlyPlayedListView()
+        case .playlist(let id, let name):
+            DetailView(target: .playlist(id: id, title: name))
+        case .equalizer:
+            EqualizerView()
+        case .sleepTimer:
+            SleepTimerView()
+        case .settings:
+            SettingsView()
+        case .about:
+            AboutView()
+        }
+    }
+}
+
+/// Standalone Liked Songs list for direct sidebar navigation.
+struct LikedSongsListView: View {
+    @Environment(AudioPlayer.self) private var player
+    @Environment(Preferences.self) private var prefs
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .bottom, spacing: 20) {
+                    RoundedRectangle(cornerRadius: Theme.cornerLarge, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.accentColor, Color.purple.opacity(0.8)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 180, height: 180)
+                        .overlay(
+                            Image(systemName: "heart.fill")
+                                .font(.system(size: 64))
+                                .foregroundStyle(.white)
+                        )
+                        .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Liked Songs")
+                            .font(.system(size: 32, weight: .bold))
+                        Text("\(prefs.likedSongs.count) songs")
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+
+                        if !prefs.likedSongs.isEmpty {
+                            HStack(spacing: 12) {
+                                GlassButton {
+                                    player.setQueue(prefs.likedSongs.map { $0.id }, startAt: 0)
+                                } label: {
+                                    Label("Play All", systemImage: "play.fill")
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 4)
+                                }
+
+                                GlassButton {
+                                    player.isShuffleEnabled = true
+                                    let ids = prefs.likedSongs.map { $0.id }.shuffled()
+                                    player.setQueue(ids, startAt: 0)
+                                } label: {
+                                    Label("Shuffle", systemImage: "shuffle")
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 4)
+                                }
+                            }
+                            .padding(.top, 4)
+                        }
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
+
+                if prefs.likedSongs.isEmpty {
+                    ContentUnavailableView("No Liked Songs", systemImage: "heart", description: Text("Heart songs to add them to your collection."))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 40)
+                } else {
+                    LazyVStack(spacing: 4) {
+                        ForEach(Array(prefs.likedSongs.enumerated()), id: \.element.id) { index, item in
+                            TrackRow(
+                                index: index,
+                                item: MediaItemModel(id: item.id, title: item.title, subtitle: item.description, image: item.image),
+                                isPlaying: player.currentTrack?.id == item.id
+                            ) {
+                                player.setQueue(prefs.likedSongs.map { $0.id }, startAt: index)
+                            }
+                            .padding(.horizontal, 24)
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, 24)
+        }
+        .navigationTitle("Liked Songs")
+    }
+}
+
+/// Standalone Recently Played list for direct sidebar navigation.
+struct RecentlyPlayedListView: View {
+    @Environment(AudioPlayer.self) private var player
+    @Environment(Preferences.self) private var prefs
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .bottom, spacing: 20) {
+                    RoundedRectangle(cornerRadius: Theme.cornerLarge, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.blue.opacity(0.8), Color.accentColor],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 180, height: 180)
+                        .overlay(
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.system(size: 64))
+                                .foregroundStyle(.white)
+                        )
+                        .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Recently Played")
+                            .font(.system(size: 32, weight: .bold))
+                        Text("\(prefs.recentlyPlayed.count) songs")
+                            .font(.headline)
+                            .foregroundStyle(.secondary)
+
+                        if !prefs.recentlyPlayed.isEmpty {
+                            HStack(spacing: 12) {
+                                GlassButton {
+                                    player.setQueue(prefs.recentlyPlayed.map { $0.id }, startAt: 0)
+                                } label: {
+                                    Label("Play All", systemImage: "play.fill")
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 4)
+                                }
+                            }
+                            .padding(.top, 4)
+                        }
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
+
+                if prefs.recentlyPlayed.isEmpty {
+                    ContentUnavailableView("No Recent Tracks", systemImage: "clock", description: Text("Songs you play will appear here."))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 40)
+                } else {
+                    LazyVStack(spacing: 4) {
+                        ForEach(Array(prefs.recentlyPlayed.enumerated()), id: \.element.id) { index, item in
+                            TrackRow(
+                                index: index,
+                                item: MediaItemModel(id: item.id, title: item.title, subtitle: item.description, image: item.image),
+                                isPlaying: player.currentTrack?.id == item.id
+                            ) {
+                                player.setQueue(prefs.recentlyPlayed.map { $0.id }, startAt: index)
+                            }
+                            .padding(.horizontal, 24)
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, 24)
+        }
+        .navigationTitle("Recently Played")
+    }
+}
