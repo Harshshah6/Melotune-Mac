@@ -77,6 +77,20 @@ public struct Song: Codable, Identifiable, Sendable {
 
     public var displayName: String { HtmlText.parse(name) }
     public var artworkURL: String? { image?.last?.url }
+    public var displayArtists: String {
+        var seen = Set<String>()
+        var unique: [String] = []
+        let source = (artists?.primary ?? []) + (artists?.all ?? [])
+        for artist in source {
+            if let raw = artist.name {
+                let parsed = HtmlText.parse(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !parsed.isEmpty, seen.insert(parsed.lowercased()).inserted {
+                    unique.append(parsed)
+                }
+            }
+        }
+        return unique.joined(separator: ", ")
+    }
 
     public struct Lyrics: Codable, Sendable {
         public let lyrics: String?

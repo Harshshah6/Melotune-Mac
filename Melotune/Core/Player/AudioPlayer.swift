@@ -479,7 +479,7 @@ public final class AudioPlayer {
         }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.displayName,
-            MPMediaItemPropertyArtist: track.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? "",
+            MPMediaItemPropertyArtist: track.displayArtists,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(playbackSpeed) : 0,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime
         ]
@@ -525,7 +525,7 @@ public final class AudioPlayer {
     // MARK: - History
 
     private func recordHistory(for song: Song) {
-        let artists = song.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? ""
+        let artists = song.displayArtists
         let entry = SavedLibrary.SavedSong(
             id: song.id ?? "",
             title: song.displayName,
@@ -542,7 +542,7 @@ public final class AudioPlayer {
         let snapshot = WidgetSnapshot(
             trackId: currentTrack?.id,
             title: currentTrack?.displayName ?? "Not Playing",
-            artist: currentTrack?.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? "Melotune",
+            artist: currentTrack.map { $0.displayArtists.isEmpty ? "Melotune" : $0.displayArtists } ?? "Melotune",
             album: currentTrack?.album?.name ?? "",
             artworkFilename: "now_playing_art.jpg",
             isPlaying: isPlaying,

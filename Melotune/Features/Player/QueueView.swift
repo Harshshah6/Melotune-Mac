@@ -40,7 +40,7 @@ final class QueueViewModel {
             guard let song = resolved[id] else {
                 return MediaItemModel(id: id, title: "Unknown Track", subtitle: "", image: "")
             }
-            let artists = song.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? ""
+            let artists = song.displayArtists
             return MediaItemModel(id: id, title: song.displayName, subtitle: artists, image: song.artworkURL)
         }
     }

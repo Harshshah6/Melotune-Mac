@@ -2,7 +2,112 @@ import SwiftUI
 import WidgetKit
 import AppIntents
 
-// MARK: - 1. Melotune Player Widget (Compact & Medium)
+// MARK: - Shared Widget Helpers
+
+private struct WidgetArtwork: View {
+    let artworkURL: URL?
+    let size: CGFloat
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        Group {
+            if let artworkURL, let nsImage = NSImage(contentsOf: artworkURL) {
+                Image(nsImage: nsImage)
+                    .resizable()
+                    .widgetAccentedRenderingMode(.fullColor)
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
+                    )
+                    .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
+            } else {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color.primary.opacity(0.1))
+                    .frame(width: size, height: size)
+                    .overlay(
+                        Image(systemName: "music.note")
+                            .font(.system(size: size * 0.36, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                    )
+            }
+        }
+    }
+}
+
+private struct WidgetTrackProgress: View {
+    let snapshot: WidgetSnapshot
+    var showLabels: Bool = true
+
+    var body: some View {
+        VStack(spacing: 4) {
+            if snapshot.durationSeconds > 0 && snapshot.isPlaying {
+                let start = snapshot.timestamp.addingTimeInterval(-snapshot.elapsedSeconds)
+                let end = start.addingTimeInterval(snapshot.durationSeconds)
+                ProgressView(timerInterval: start...end, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .progressViewStyle(.linear)
+                .tint(Color.accentColor)
+
+                if showLabels {
+                    HStack {
+                        Text(timerInterval: start...end, countsDown: false)
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(formatTime(snapshot.durationSeconds))
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                let fraction = snapshot.durationSeconds > 0
+                    ? min(max(snapshot.elapsedSeconds / snapshot.durationSeconds, 0), 1)
+                    : 0
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.primary.opacity(0.18))
+                        Capsule()
+                            .fill(Color.accentColor)
+                            .frame(width: max(0, geo.size.width * fraction))
+                    }
+                }
+                .frame(height: 4)
+
+                if showLabels {
+                    HStack {
+                        Text(formatTime(snapshot.elapsedSeconds))
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(formatTime(snapshot.durationSeconds))
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func formatTime(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds > 0 else { return "0:00" }
+        let mins = Int(seconds) / 60
+        let secs = Int(seconds) % 60
+        return String(format: "%d:%02d", mins, secs)
+    }
+}
+
+// MARK: - 1. Melotune Player Widget (Small & Medium)
 
 public struct MelotunePlayerWidgetView: View {
     @Environment(\.widgetFamily) var family
@@ -23,11 +128,17 @@ public struct MelotunePlayerWidgetView: View {
 
     private var smallLayout: some View {
         VStack(alignment: .leading, spacing: 8) {
-            artworkView(size: 54, cornerRadius: 10)
+            HStack(alignment: .top) {
+                WidgetArtwork(artworkURL: entry.artworkURL, size: 52, cornerRadius: 10)
+                Spacer()
+                Image(systemName: entry.snapshot.isPlaying ? "waveform" : "music.note")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(entry.snapshot.isPlaying ? Color.accentColor : .secondary)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.snapshot.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.subheadline.weight(.bold))
                     .lineLimit(1)
                 Text(entry.snapshot.artist)
                     .font(.caption2)
@@ -37,34 +148,38 @@ public struct MelotunePlayerWidgetView: View {
 
             Spacer(minLength: 0)
 
-            HStack(spacing: 12) {
+            HStack(spacing: 0) {
                 Button(intent: PreviousTrackIntent()) {
                     Image(systemName: "backward.fill")
-                        .font(.caption)
+                        .font(.subheadline)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
 
                 Button(intent: TogglePlayPauseIntent()) {
                     Image(systemName: entry.snapshot.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.title2)
+                        .font(.system(size: 28))
                         .foregroundStyle(Color.accentColor)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
 
                 Button(intent: NextTrackIntent()) {
                     Image(systemName: "forward.fill")
-                        .font(.caption)
+                        .font(.subheadline)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
             }
         }
+        .padding(2)
     }
 
     private var mediumLayout: some View {
         HStack(spacing: 14) {
-            artworkView(size: 80, cornerRadius: 12)
+            WidgetArtwork(artworkURL: entry.artworkURL, size: 88, cornerRadius: 12)
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.snapshot.title)
                         .font(.headline)
@@ -75,14 +190,12 @@ public struct MelotunePlayerWidgetView: View {
                         .lineLimit(1)
                 }
 
-                // Progress Bar
-                progressView
+                WidgetTrackProgress(snapshot: entry.snapshot, showLabels: true)
 
-                // Controls
-                HStack(spacing: 18) {
+                HStack(spacing: 16) {
                     Button(intent: ToggleShuffleIntent()) {
                         Image(systemName: "shuffle")
-                            .font(.caption)
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(entry.snapshot.isShuffleEnabled ? Color.accentColor : .secondary)
                     }
                     .buttonStyle(.plain)
@@ -95,7 +208,7 @@ public struct MelotunePlayerWidgetView: View {
 
                     Button(intent: TogglePlayPauseIntent()) {
                         Image(systemName: entry.snapshot.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                            .font(.title)
+                            .font(.system(size: 28))
                             .foregroundStyle(Color.accentColor)
                     }
                     .buttonStyle(.plain)
@@ -108,51 +221,14 @@ public struct MelotunePlayerWidgetView: View {
 
                     Button(intent: CycleRepeatIntent()) {
                         Image(systemName: entry.snapshot.repeatModeRaw == 1 ? "repeat.1" : "repeat")
-                            .font(.caption)
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(entry.snapshot.repeatModeRaw != 0 ? Color.accentColor : .secondary)
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
-    }
-
-    @ViewBuilder
-    private var progressView: some View {
-        if entry.snapshot.durationSeconds > 0 && entry.snapshot.isPlaying {
-            let start = entry.snapshot.timestamp.addingTimeInterval(-entry.snapshot.elapsedSeconds)
-            let end = start.addingTimeInterval(entry.snapshot.durationSeconds)
-            ProgressView(timerInterval: start...end, countsDown: false)
-                .tint(Color.accentColor)
-        } else {
-            let fraction = entry.snapshot.durationSeconds > 0
-                ? min(max(entry.snapshot.elapsedSeconds / entry.snapshot.durationSeconds, 0), 1)
-                : 0
-            ProgressView(value: fraction)
-                .tint(Color.accentColor)
-        }
-    }
-
-    @ViewBuilder
-    private func artworkView(size: CGFloat, cornerRadius: CGFloat) -> some View {
-        if let artURL = entry.artworkURL,
-           let nsImage = NSImage(contentsOf: artURL) {
-            Image(nsImage: nsImage)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
-        } else {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color.accentColor.opacity(0.15))
-                .frame(width: size, height: size)
-                .overlay(
-                    Image(systemName: "music.note")
-                        .font(.title2)
-                        .foregroundStyle(Color.accentColor)
-                )
-        }
+        .padding(2)
     }
 }
 
@@ -176,11 +252,11 @@ public struct MelotuneCardWidgetView: View {
     }
 
     private var mediumLayout: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             HStack(spacing: 12) {
-                artworkView(size: 64, cornerRadius: 10)
+                WidgetArtwork(artworkURL: entry.artworkURL, size: 60, cornerRadius: 10)
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(entry.snapshot.title)
                         .font(.headline)
                         .lineLimit(1)
@@ -195,24 +271,12 @@ public struct MelotuneCardWidgetView: View {
                             .lineLimit(1)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
 
-            // Live progress
-            if entry.snapshot.durationSeconds > 0 && entry.snapshot.isPlaying {
-                let start = entry.snapshot.timestamp.addingTimeInterval(-entry.snapshot.elapsedSeconds)
-                let end = start.addingTimeInterval(entry.snapshot.durationSeconds)
-                ProgressView(timerInterval: start...end, countsDown: false)
-                    .tint(Color.accentColor)
-            } else {
-                let fraction = entry.snapshot.durationSeconds > 0
-                    ? min(max(entry.snapshot.elapsedSeconds / entry.snapshot.durationSeconds, 0), 1)
-                    : 0
-                ProgressView(value: fraction)
-                    .tint(Color.accentColor)
-            }
+            WidgetTrackProgress(snapshot: entry.snapshot, showLabels: true)
 
-            HStack(spacing: 24) {
+            HStack(spacing: 26) {
                 Button(intent: PreviousTrackIntent()) {
                     Image(systemName: "backward.fill")
                         .font(.body)
@@ -221,7 +285,7 @@ public struct MelotuneCardWidgetView: View {
 
                 Button(intent: TogglePlayPauseIntent()) {
                     Image(systemName: entry.snapshot.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.title)
+                        .font(.system(size: 28))
                         .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
@@ -233,18 +297,21 @@ public struct MelotuneCardWidgetView: View {
                 .buttonStyle(.plain)
             }
         }
+        .padding(2)
     }
 
     private var largeLayout: some View {
-        VStack(spacing: 16) {
-            artworkView(size: 160, cornerRadius: 16)
+        VStack(spacing: 10) {
+            Spacer(minLength: 2)
 
-            VStack(spacing: 4) {
+            WidgetArtwork(artworkURL: entry.artworkURL, size: 124, cornerRadius: 14)
+
+            VStack(spacing: 3) {
                 Text(entry.snapshot.title)
                     .font(.title3.weight(.bold))
                     .lineLimit(1)
                 Text(entry.snapshot.artist)
-                    .font(.body)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 if !entry.snapshot.album.isEmpty {
@@ -254,25 +321,15 @@ public struct MelotuneCardWidgetView: View {
                         .lineLimit(1)
                 }
             }
+            .multilineTextAlignment(.center)
 
-            // Progress
-            if entry.snapshot.durationSeconds > 0 && entry.snapshot.isPlaying {
-                let start = entry.snapshot.timestamp.addingTimeInterval(-entry.snapshot.elapsedSeconds)
-                let end = start.addingTimeInterval(entry.snapshot.durationSeconds)
-                ProgressView(timerInterval: start...end, countsDown: false)
-                    .tint(Color.accentColor)
-            } else {
-                let fraction = entry.snapshot.durationSeconds > 0
-                    ? min(max(entry.snapshot.elapsedSeconds / entry.snapshot.durationSeconds, 0), 1)
-                    : 0
-                ProgressView(value: fraction)
-                    .tint(Color.accentColor)
-            }
+            WidgetTrackProgress(snapshot: entry.snapshot, showLabels: true)
+                .padding(.horizontal, 6)
 
-            HStack(spacing: 28) {
+            HStack(spacing: 24) {
                 Button(intent: ToggleShuffleIntent()) {
                     Image(systemName: "shuffle")
-                        .font(.body)
+                        .font(.subheadline)
                         .foregroundStyle(entry.snapshot.isShuffleEnabled ? Color.accentColor : .secondary)
                 }
                 .buttonStyle(.plain)
@@ -285,7 +342,7 @@ public struct MelotuneCardWidgetView: View {
 
                 Button(intent: TogglePlayPauseIntent()) {
                     Image(systemName: entry.snapshot.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 40))
+                        .font(.system(size: 38))
                         .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
@@ -298,41 +355,22 @@ public struct MelotuneCardWidgetView: View {
 
                 Button(intent: CycleRepeatIntent()) {
                     Image(systemName: entry.snapshot.repeatModeRaw == 1 ? "repeat.1" : "repeat")
-                        .font(.body)
+                        .font(.subheadline)
                         .foregroundStyle(entry.snapshot.repeatModeRaw != 0 ? Color.accentColor : .secondary)
                 }
                 .buttonStyle(.plain)
             }
-        }
-    }
 
-    @ViewBuilder
-    private func artworkView(size: CGFloat, cornerRadius: CGFloat) -> some View {
-        if let artURL = entry.artworkURL,
-           let nsImage = NSImage(contentsOf: artURL) {
-            Image(nsImage: nsImage)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
-        } else {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color.accentColor.opacity(0.15))
-                .frame(width: size, height: size)
-                .overlay(
-                    Image(systemName: "music.note")
-                        .font(.system(size: size * 0.4))
-                        .foregroundStyle(Color.accentColor)
-                )
+            Spacer(minLength: 2)
         }
+        .padding(.horizontal, 4)
     }
 }
 
-// MARK: - 3. Melotune Vinyl Widget (Medium & Large)
+// MARK: - 3. Melotune Vinyl Widget (Medium)
 
 public struct MelotuneVinylWidgetView: View {
-    @Environment(\.widgetFamily) var family
+    @Environment(\.widgetRenderingMode) var renderingMode
     let entry: MelotuneEntry
 
     public init(entry: MelotuneEntry) {
@@ -341,52 +379,54 @@ public struct MelotuneVinylWidgetView: View {
 
     public var body: some View {
         HStack(spacing: 16) {
-            // Vinyl Record Disc
+            // Grooved Vinyl Record Disc supporting both Full Color and Desktop Clear/Accented Glass
             ZStack {
-                // Black grooved vinyl disc
+                // Vinyl base disc (translucent in accented glass mode so grooves remain visible)
                 Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [Color(white: 0.15), Color(white: 0.05), Color.black],
-                            center: .center,
-                            startRadius: 8,
-                            endRadius: 50
-                        )
-                    )
-                    .frame(width: 100, height: 100)
-                    .overlay(
-                        Circle().stroke(Color.white.opacity(0.08), lineWidth: 1)
-                    )
-                    .overlay(
-                        Circle().stroke(Color.white.opacity(0.06), lineWidth: 1)
-                            .frame(width: 76, height: 76)
-                    )
-                    .overlay(
-                        Circle().stroke(Color.white.opacity(0.05), lineWidth: 1)
-                            .frame(width: 54, height: 54)
-                    )
-                    .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+                    .fill(renderingMode == .fullColor ? Color(white: 0.08) : Color.primary.opacity(0.18))
+                    .frame(width: 102, height: 102)
+                    .widgetAccentable(false)
 
-                // Center spindle sticker
-                if let artURL = entry.artworkURL,
-                   let nsImage = NSImage(contentsOf: artURL) {
-                    Image(nsImage: nsImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 36, height: 36)
-                        .clipShape(Circle())
-                        .overlay(
-                            Circle().fill(Color.black).frame(width: 6, height: 6)
-                        )
-                } else {
+                // Outer edge rim + concentric vinyl grooves
+                Circle()
+                    .strokeBorder(Color.primary.opacity(renderingMode == .fullColor ? 0.25 : 0.45), lineWidth: 1.5)
+                    .frame(width: 102, height: 102)
+                Circle()
+                    .strokeBorder(Color.primary.opacity(renderingMode == .fullColor ? 0.14 : 0.30), lineWidth: 0.8)
+                    .frame(width: 86, height: 86)
+                Circle()
+                    .strokeBorder(Color.primary.opacity(renderingMode == .fullColor ? 0.12 : 0.26), lineWidth: 0.8)
+                    .frame(width: 70, height: 70)
+                Circle()
+                    .strokeBorder(Color.primary.opacity(renderingMode == .fullColor ? 0.10 : 0.22), lineWidth: 0.8)
+                    .frame(width: 54, height: 54)
+
+                // Full-color center album label sticker + spindle cutout
+                ZStack {
+                    if let artURL = entry.artworkURL,
+                       let nsImage = NSImage(contentsOf: artURL) {
+                        Image(nsImage: nsImage)
+                            .resizable()
+                            .widgetAccentedRenderingMode(.fullColor)
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 40, height: 40)
+                            .clipShape(Circle())
+                    } else {
+                        Circle()
+                            .fill(Color.accentColor.opacity(0.8))
+                            .frame(width: 40, height: 40)
+                    }
+
                     Circle()
-                        .fill(Color.accentColor)
-                        .frame(width: 36, height: 36)
+                        .fill(Color.black.opacity(0.85))
+                        .frame(width: 7, height: 7)
                         .overlay(
-                            Circle().fill(Color.black).frame(width: 6, height: 6)
+                            Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 0.6)
                         )
+                        .widgetAccentable(false)
                 }
             }
+            .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
 
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -399,6 +439,8 @@ public struct MelotuneVinylWidgetView: View {
                         .lineLimit(1)
                 }
 
+                WidgetTrackProgress(snapshot: entry.snapshot, showLabels: false)
+
                 HStack(spacing: 18) {
                     Button(intent: PreviousTrackIntent()) {
                         Image(systemName: "backward.fill")
@@ -408,7 +450,7 @@ public struct MelotuneVinylWidgetView: View {
 
                     Button(intent: TogglePlayPauseIntent()) {
                         Image(systemName: entry.snapshot.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                            .font(.title)
+                            .font(.system(size: 30))
                             .foregroundStyle(Color.accentColor)
                     }
                     .buttonStyle(.plain)
@@ -421,5 +463,6 @@ public struct MelotuneVinylWidgetView: View {
                 }
             }
         }
+        .padding(2)
     }
 }

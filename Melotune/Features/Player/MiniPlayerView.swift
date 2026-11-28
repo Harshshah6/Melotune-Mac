@@ -68,7 +68,7 @@ public struct MiniPlayerView: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
 
-                    Text(track.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? "Melotune")
+                    Text(track.displayArtists.isEmpty ? "Melotune" : track.displayArtists)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -301,7 +301,7 @@ public struct MiniPlayerView: View {
             SavedLibrary.SavedSong(
                 id: track.id ?? "",
                 title: track.displayName,
-                description: track.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? "",
+                description: track.displayArtists,
                 image: track.artworkURL ?? ""
             )
         )

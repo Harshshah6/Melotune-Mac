@@ -87,7 +87,7 @@ public final class DetailViewModel {
         }
         title = data.displayName.isEmpty ? fallbackTitle : data.displayName
         image = data.artworkURL ?? ""
-        let artists = data.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? ""
+        let artists = data.artists?.all?.compactMap { $0.name }.filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", ") ?? ""
         subtitle = [artists, data.year.map(String.init), "\(data.songs?.count ?? 0) songs"]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
@@ -130,7 +130,7 @@ public final class DetailViewModel {
     }
 
     private static func mediaItem(from song: Song) -> MediaItemModel {
-        let artists = song.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? ""
+        let artists = song.displayArtists
         return MediaItemModel(
             id: song.id,
             title: song.displayName,

@@ -163,7 +163,7 @@ public struct NowPlayingView: View {
                         Text(track.displayName)
                             .font(.title2.weight(.bold))
                             .lineLimit(1)
-                        Text(track.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? "")
+                        Text(track.displayArtists)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -299,7 +299,7 @@ public struct NowPlayingView: View {
             SavedLibrary.SavedSong(
                 id: track.id ?? "",
                 title: track.displayName,
-                description: track.artists?.all?.compactMap { $0.name }.joined(separator: ", ") ?? "",
+                description: track.displayArtists,
                 image: track.artworkURL ?? ""
             )
         )
