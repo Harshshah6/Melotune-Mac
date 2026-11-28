@@ -4,7 +4,7 @@ import SwiftUI
 public struct AboutView: View {
     @State private var contributors: [Contributors.Contributor] = []
 
-    private let version = "1.0.0"
+    private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
 
     public init() {}
 

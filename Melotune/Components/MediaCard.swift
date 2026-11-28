@@ -148,18 +148,12 @@ public struct ArtistCard: View {
     }
 }
 
-/// Horizontal scroll carousel with header, hover-activated glass navigation arrows, and smooth scrolling.
+/// Horizontal scroll carousel with header, hover-activated glass navigation arrows (macOS 15+), and smooth scrolling.
 public struct HorizontalSection<Content: View>: View {
     public let title: String
     public var subtitle: String? = nil
     public var onSeeMore: (() -> Void)? = nil
     @ViewBuilder public var content: () -> Content
-
-    @State private var scrollPosition = ScrollPosition(edge: .leading)
-    @State private var currentOffsetX: CGFloat = 0
-    @State private var contentWidth: CGFloat = 0
-    @State private var containerWidth: CGFloat = 0
-    @State private var isSectionHovered = false
 
     public init(
         title: String,
@@ -173,10 +167,60 @@ public struct HorizontalSection<Content: View>: View {
         self.content = content
     }
 
+    public var body: some View {
+        if #available(macOS 15.0, *) {
+            HorizontalSection15(title: title, subtitle: subtitle, onSeeMore: onSeeMore, content: content)
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .font(.title2.weight(.bold))
+                        if let subtitle, !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if let onSeeMore {
+                        Button("See All", action: onSeeMore)
+                            .font(.subheadline.weight(.semibold))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+                .padding(.horizontal, 28)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 18) {
+                        content()
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 8)
+                }
+            }
+        }
+    }
+}
+
+@available(macOS 15.0, *)
+private struct HorizontalSection15<Content: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    var onSeeMore: (() -> Void)? = nil
+    @ViewBuilder var content: () -> Content
+
+    @State private var scrollPosition = ScrollPosition(edge: .leading)
+    @State private var currentOffsetX: CGFloat = 0
+    @State private var contentWidth: CGFloat = 0
+    @State private var containerWidth: CGFloat = 0
+    @State private var isSectionHovered = false
+
     private var canScrollLeft: Bool { currentOffsetX > 12 }
     private var canScrollRight: Bool { contentWidth > containerWidth + 12 && currentOffsetX < (contentWidth - containerWidth - 12) }
 
-    public var body: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {

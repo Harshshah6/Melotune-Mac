@@ -12,7 +12,7 @@ public final class ApiClient: @unchecked Sendable {
     public static let albumsURL = baseURL + "albums"
     public static let artistsURL = baseURL + "artists"
     public static let playlistsURL = baseURL + "playlists"
-    public static let contributorsURL = "https://androsketchui.vercel.app/api/github/harshshah6/saavnmp3-android/contributors"
+    public static let contributorsURL = "https://androsketchui.vercel.app/api/github/harshshah6/Melotune-Mac/contributors"
 
     public enum SortBy: String, Sendable {
         case popularity, latest, alphabetical

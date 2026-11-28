@@ -4,6 +4,17 @@ import AppIntents
 
 // MARK: - Shared Widget Helpers
 
+private extension Image {
+    @ViewBuilder
+    func fullColorWidgetRendering() -> some View {
+        if #available(macOS 15.0, *) {
+            self.widgetAccentedRenderingMode(.fullColor)
+        } else {
+            self
+        }
+    }
+}
+
 private struct WidgetArtwork: View {
     let artworkURL: URL?
     let size: CGFloat
@@ -14,7 +25,7 @@ private struct WidgetArtwork: View {
             if let artworkURL, let nsImage = NSImage(contentsOf: artworkURL) {
                 Image(nsImage: nsImage)
                     .resizable()
-                    .widgetAccentedRenderingMode(.fullColor)
+                    .fullColorWidgetRendering()
                     .aspectRatio(contentMode: .fill)
                     .frame(width: size, height: size)
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
@@ -46,10 +57,12 @@ private struct WidgetTrackProgress: View {
     var showLabels: Bool = true
 
     var body: some View {
+        let start = snapshot.timestamp.addingTimeInterval(-snapshot.elapsedSeconds)
+        let end = start.addingTimeInterval(snapshot.durationSeconds)
+        let canLiveTick = snapshot.durationSeconds > 0 && snapshot.isPlaying && end > Date()
+
         VStack(spacing: 4) {
-            if snapshot.durationSeconds > 0 && snapshot.isPlaying {
-                let start = snapshot.timestamp.addingTimeInterval(-snapshot.elapsedSeconds)
-                let end = start.addingTimeInterval(snapshot.durationSeconds)
+            if canLiveTick {
                 ProgressView(timerInterval: start...end, countsDown: false) {
                     EmptyView()
                 } currentValueLabel: {
@@ -407,7 +420,7 @@ public struct MelotuneVinylWidgetView: View {
                        let nsImage = NSImage(contentsOf: artURL) {
                         Image(nsImage: nsImage)
                             .resizable()
-                            .widgetAccentedRenderingMode(.fullColor)
+                            .fullColorWidgetRendering()
                             .aspectRatio(contentMode: .fill)
                             .frame(width: 40, height: 40)
                             .clipShape(Circle())

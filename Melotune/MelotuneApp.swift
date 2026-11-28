@@ -1,8 +1,19 @@
 import SwiftUI
 import WidgetKit
+import AppKit
+
+final class MelotuneAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillTerminate(_ notification: Notification) {
+        AudioPlayer.shared.handleAppWillTerminate()
+        // Allow WidgetCenter XPC reload message to dispatch before exit
+        RunLoop.current.run(until: Date().addingTimeInterval(0.12))
+    }
+}
 
 @main
 struct MelotuneApp: App {
+    @NSApplicationDelegateAdaptor(MelotuneAppDelegate.self) private var appDelegate
+
     @State private var player = AudioPlayer.shared
     @State private var preferences = Preferences.shared
     @State private var equalizer = EqualizerEngine.shared

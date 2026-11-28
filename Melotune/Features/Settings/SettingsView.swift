@@ -44,14 +44,6 @@ public struct SettingsView: View {
                     cacheSize = 0
                 }
             }
-
-            Section("About") {
-                NavigationLink {
-                    AboutView()
-                } label: {
-                    Label("About Melotune", systemImage: "info.circle")
-                }
-            }
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")

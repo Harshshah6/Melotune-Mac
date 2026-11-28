@@ -4,7 +4,7 @@ A native macOS music player with Apple Liquid Glass design, 10-band graphic equa
 
 Built with Swift and SwiftUI, tailored exclusively for macOS.
 
-![macOS Version](https://img.shields.io/badge/macOS-15.0%2B-blue?logo=apple)
+![macOS Version](https://img.shields.io/badge/macOS-14.0%2B%20Universal%20(Intel%20%2B%20Apple%20Silicon)-blue?logo=apple)
 ![Swift](https://img.shields.io/badge/Swift-6.0%2B-orange?logo=swift)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
@@ -29,7 +29,7 @@ Built with Swift and SwiftUI, tailored exclusively for macOS.
 ## 🛠️ Building from Source
 
 ### Requirements
-- macOS 15.0 or later (macOS 26 Tahoe recommended)
+- macOS 14.0 Sonoma or later (Universal: Intel + Apple Silicon; Liquid Glass enhanced on macOS 26 Tahoe)
 - Xcode 16.0 or later
 
 ### Build & Run

@@ -538,6 +538,13 @@ public final class AudioPlayer {
 
     // MARK: - Widget Shared Store Sync
 
+    public func handleAppWillTerminate() {
+        player.pause()
+        isPlaying = false
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        syncWidgetSnapshot()
+    }
+
     private func syncWidgetSnapshot() {
         let snapshot = WidgetSnapshot(
             trackId: currentTrack?.id,

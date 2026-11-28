@@ -11,28 +11,31 @@ permissions:
 
 jobs:
   build:
-    name: Build & Package macOS Release
+    name: Build & Package Universal macOS Release (Intel + Apple Silicon)
     runs-on: macos-15
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Select Xcode Version
+      - name: Select Xcode
         run: |
           sudo xcode-select -switch /Applications/Xcode.app/Contents/Developer
           xcodebuild -version
 
-      - name: Build Melotune (Release)
+      - name: Build Universal Melotune.app (arm64 + x86_64)
         run: |
           xcodebuild -project Melotune.xcodeproj \
                      -scheme Melotune \
                      -configuration Release \
+                     -destination 'generic/platform=macOS' \
                      -derivedDataPath .build \
+                     ARCHS="arm64 x86_64" \
+                     ONLY_ACTIVE_ARCH=NO \
                      CODE_SIGN_IDENTITY="-" \
                      build
 
-      - name: Verify Bundle & Package Archive
+      - name: Verify Universal Architectures & Package ZIP + DMG
         run: |
           APP_PATH=".build/Build/Products/Release/Melotune.app"
           if [ ! -d "$APP_PATH" ]; then
@@ -40,17 +43,30 @@ jobs:
             exit 1
           fi
 
-          mkdir -p dist
-          VERSION="${GITHUB_REF_NAME:-v1.0.0}"
-          ZIP_NAME="Melotune-Mac-${VERSION}.zip"
+          lipo -info "${APP_PATH}/Contents/MacOS/Melotune"
+          lipo -info "${APP_PATH}/Contents/PlugIns/MelotuneWidgets.appex/Contents/MacOS/MelotuneWidgets"
 
-          cd .build/Build/Products/Release
-          zip -r -y "../../../../dist/${ZIP_NAME}" "Melotune.app"
-          cd ../../../../
+          mkdir -p dist
+          VERSION="${GITHUB_REF_NAME:-v0.1.0}"
+          ZIP_NAME="Melotune-Mac-${VERSION}-Universal.zip"
+          DMG_NAME="Melotune-Mac-${VERSION}-Universal.dmg"
+
+          # Create ZIP preserving symlinks & signatures
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist/${ZIP_NAME}"
+
+          # Create drag-and-drop DMG installer
+          mkdir -p dmg_staging
+          cp -R "$APP_PATH" dmg_staging/
+          ln -s /Applications dmg_staging/Applications
+          hdiutil create -volname "Melotune ${VERSION}" \
+                         -srcfolder dmg_staging \
+                         -ov -format UDZO \
+                         "dist/${DMG_NAME}"
+          rm -rf dmg_staging
 
           cd dist
-          shasum -a 256 "${ZIP_NAME}" > "${ZIP_NAME}.sha256"
-          cat "${ZIP_NAME}.sha256"
+          shasum -a 256 "${ZIP_NAME}" "${DMG_NAME}" > "checksums.sha256"
+          cat "checksums.sha256"
           cd ..
 
       - name: Create GitHub Release
@@ -59,7 +75,8 @@ jobs:
         with:
           files: |
             dist/*.zip
-            dist/*.sha256
+            dist/*.dmg
+            dist/checksums.sha256
           generate_release_notes: true
           draft: false
           prerelease: false
