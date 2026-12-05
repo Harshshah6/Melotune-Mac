@@ -29,7 +29,36 @@ public struct RootSplitView: View {
     @State private var showNewPlaylistAlert = false
     @State private var newPlaylistName = ""
 
-    public init() {}
+    public init() {
+        #if DEBUG
+        // Debug-only launch flags (ignored in release builds) make it possible to
+        // open a specific screen for documentation screenshots.
+        let args = ProcessInfo.processInfo.arguments
+
+        switch Self.launchValue("-section", in: args)?.lowercased() {
+        case "search": _selection = State(initialValue: .search)
+        case "library", "playlists": _selection = State(initialValue: .library)
+        case "liked", "likedsongs": _selection = State(initialValue: .likedSongs)
+        case "recent", "recentlyplayed": _selection = State(initialValue: .recentlyPlayed)
+        case "settings": _selection = State(initialValue: .settings)
+        case "about": _selection = State(initialValue: .about)
+        default: _selection = State(initialValue: .home)
+        }
+
+        if let inspector = Self.launchValue("-inspector", in: args)?.lowercased() {
+            _inspectorTab = State(initialValue: inspector == "queue" ? .queue : .lyrics)
+        }
+        _showEqualizerSheet = State(initialValue: args.contains("-showEqualizer"))
+        _showSleepTimerSheet = State(initialValue: args.contains("-showSleepTimer"))
+        #endif
+    }
+
+    #if DEBUG
+    private static func launchValue(_ key: String, in args: [String]) -> String? {
+        guard let index = args.firstIndex(of: key), index + 1 < args.count else { return nil }
+        return args[index + 1]
+    }
+    #endif
 
     private var isInspectorPresented: Binding<Bool> {
         Binding(

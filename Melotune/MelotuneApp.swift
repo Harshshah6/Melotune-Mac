@@ -19,6 +19,25 @@ struct MelotuneApp: App {
     @State private var equalizer = EqualizerEngine.shared
     @State private var sleepTimer = SleepTimerManager.shared
 
+    init() {
+        #if DEBUG
+        // Debug-only: `-autoplayDemo` (or `-autoplayId <songId>`) starts a track so
+        // the player, lyrics inspector and widgets can be inspected without tapping.
+        let args = ProcessInfo.processInfo.arguments
+        var demoId: String?
+        if let index = args.firstIndex(of: "-autoplayId"), index + 1 < args.count {
+            demoId = args[index + 1]
+        } else if args.contains("-autoplayDemo") {
+            demoId = "qPSAZiFW"
+        }
+        if let demoId {
+            Task { @MainActor in
+                AudioPlayer.shared.setQueue([demoId], startAt: 0)
+            }
+        }
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
             RootSplitView()

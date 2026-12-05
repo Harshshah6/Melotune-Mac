@@ -25,7 +25,18 @@ public struct SearchView: View {
             }
         }
         .navigationTitle("Search")
-        .onAppear { isFieldFocused = true }
+        .onAppear {
+            isFieldFocused = true
+            #if DEBUG
+            // Debug-only: `-searchQuery <text>` populates the search screen so
+            // documentation screenshots can be captured without typing.
+            let args = ProcessInfo.processInfo.arguments
+            if !model.hasSearched,
+               let index = args.firstIndex(of: "-searchQuery"), index + 1 < args.count {
+                Task { await model.submit(args[index + 1]) }
+            }
+            #endif
+        }
     }
 
     private var searchBar: some View {
